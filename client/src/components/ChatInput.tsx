@@ -44,7 +44,7 @@ export default function ChatInput({
   };
 
   return (
-    <div className="flex items-end gap-2 p-4 border-t bg-background">
+    <div className="flex items-end gap-3 p-4 border-t bg-card shadow-lg">
       {onUpload && (
         <Button
           size="icon"
@@ -65,7 +65,7 @@ export default function ChatInput({
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           disabled={disabled}
-          className="min-h-[56px] max-h-[120px] pr-12 resize-none text-base"
+          className="min-h-[56px] max-h-[120px] pr-14 resize-none text-base border-2 focus-visible:ring-2 focus-visible:ring-primary/20"
           rows={1}
           data-testid="input-chat-message"
         />
@@ -73,11 +73,11 @@ export default function ChatInput({
           size="icon"
           onClick={handleSend}
           disabled={!message.trim() || disabled}
-          className="absolute right-2 bottom-2"
+          className="absolute right-2 bottom-2 h-10 w-10"
           data-testid="button-send-message"
           aria-label="Send message"
         >
-          <Send className="h-4 w-4" />
+          <Send className="h-5 w-5" />
         </Button>
       </div>
     </div>
