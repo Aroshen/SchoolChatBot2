@@ -57,7 +57,7 @@ export default function ChatInput({
           <Paperclip className="h-5 w-5" />
         </Button>
       )}
-      <div className="flex-1 relative">
+      <div className="flex-1 flex items-end gap-2 p-2 bg-background border-2 rounded-lg focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary/50">
         <Textarea
           ref={textareaRef}
           value={message}
@@ -65,7 +65,7 @@ export default function ChatInput({
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           disabled={disabled}
-          className="min-h-[56px] max-h-[120px] pr-14 resize-none text-base border-2 focus-visible:ring-2 focus-visible:ring-primary/20"
+          className="min-h-[40px] max-h-[120px] resize-none text-base border-0 focus-visible:ring-0 p-2"
           rows={1}
           data-testid="input-chat-message"
         />
@@ -73,7 +73,7 @@ export default function ChatInput({
           size="icon"
           onClick={handleSend}
           disabled={!message.trim() || disabled}
-          className="absolute right-2 bottom-2 h-10 w-10"
+          className="h-10 w-10 flex-shrink-0"
           data-testid="button-send-message"
           aria-label="Send message"
         >
