@@ -1,175 +1,123 @@
 import { useState, useCallback } from "react";
 import { Upload, FileText, X, CheckCircle } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 
-interface UploadedFile {
-  id: string;
-  name: string;
-  size: number;
-  status: "uploading" | "complete" | "error";
-  progress: number;
+interface DocumentUploadProps {
+  onSuccess?: () => void;
 }
 
-export default function DocumentUpload() {
-  const [files, setFiles] = useState<UploadedFile[]>([]);
-  const [isDragging, setIsDragging] = useState(false);
+export default function DocumentUpload({ onSuccess }: DocumentUploadProps) {
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [fileType, setFileType] = useState("PDF");
   const { toast } = useToast();
 
-  const handleDrop = useCallback((e: React.DragEvent) => {
+  const mutation = useMutation({
+    mutationFn: async (data: { title: string; content: string; fileType: string }) => {
+      const response = await apiRequest("POST", "/api/documents", data);
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Document added",
+        description: "Your document has been saved successfully",
+      });
+      setTitle("");
+      setContent("");
+      queryClient.invalidateQueries({ queryKey: ["/api/documents"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
+      onSuccess?.();
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to save document",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setIsDragging(false);
-    const droppedFiles = Array.from(e.dataTransfer.files);
-    processFiles(droppedFiles);
-  }, []);
-
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      const selectedFiles = Array.from(e.target.files);
-      processFiles(selectedFiles);
+    if (!title.trim() || !content.trim()) {
+      toast({
+        title: "Missing information",
+        description: "Please provide both a title and content for the document",
+        variant: "destructive",
+      });
+      return;
     }
-  };
-
-  const processFiles = (newFiles: File[]) => {
-    const uploadFiles: UploadedFile[] = newFiles.map((file) => ({
-      id: crypto.randomUUID(),
-      name: file.name,
-      size: file.size,
-      status: "uploading" as const,
-      progress: 0,
-    }));
-
-    setFiles((prev) => [...prev, ...uploadFiles]);
-
-    // todo: remove mock functionality - replace with actual upload
-    uploadFiles.forEach((file) => {
-      simulateUpload(file.id);
-    });
-  };
-
-  // todo: remove mock functionality
-  const simulateUpload = (fileId: string) => {
-    let progress = 0;
-    const interval = setInterval(() => {
-      progress += Math.random() * 30;
-      if (progress >= 100) {
-        progress = 100;
-        clearInterval(interval);
-        setFiles((prev) =>
-          prev.map((f) =>
-            f.id === fileId ? { ...f, status: "complete", progress: 100 } : f
-          )
-        );
-        toast({
-          title: "Upload complete",
-          description: "Document has been uploaded successfully",
-        });
-      } else {
-        setFiles((prev) =>
-          prev.map((f) =>
-            f.id === fileId ? { ...f, progress: Math.min(progress, 99) } : f
-          )
-        );
-      }
-    }, 200);
-  };
-
-  const removeFile = (fileId: string) => {
-    setFiles((prev) => prev.filter((f) => f.id !== fileId));
-  };
-
-  const formatFileSize = (bytes: number) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    mutation.mutate({ title, content, fileType });
   };
 
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Upload Documents</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div
-            className={`relative border-2 border-dashed rounded-lg h-32 flex flex-col items-center justify-center gap-2 transition-colors ${
-              isDragging
-                ? "border-primary bg-primary/5"
-                : "border-muted-foreground/25 hover:border-muted-foreground/50"
-            }`}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setIsDragging(true);
-            }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={handleDrop}
-            data-testid="document-drop-zone"
-          >
-            <Upload className="h-8 w-8 text-muted-foreground" />
-            <p className="text-sm text-muted-foreground">
-              Drag and drop files here, or{" "}
-              <label className="text-primary cursor-pointer hover:underline">
-                browse
-                <input
-                  type="file"
-                  className="hidden"
-                  multiple
-                  accept=".pdf,.doc,.docx,.txt"
-                  onChange={handleFileSelect}
-                  data-testid="input-file-upload"
-                />
-              </label>
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Supports PDF, DOC, DOCX, TXT files
-            </p>
+    <Card>
+      <CardHeader>
+        <CardTitle>Add Document</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="doc-title">Document Title</Label>
+            <Input
+              id="doc-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g., Student Handbook 2024"
+              data-testid="input-document-title"
+            />
           </div>
-        </CardContent>
-      </Card>
-
-      {files.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Uploaded Files</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {files.map((file) => (
-              <div
-                key={file.id}
-                className="flex items-center gap-4 p-3 rounded-lg bg-muted/50"
-                data-testid={`uploaded-file-${file.id}`}
+          <div className="space-y-2">
+            <Label htmlFor="doc-content">Document Content</Label>
+            <Textarea
+              id="doc-content"
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder="Paste or type the document content here. This content will be searchable by the chatbot."
+              className="min-h-[200px]"
+              data-testid="input-document-content"
+            />
+          </div>
+          <div className="flex items-center gap-4">
+            <div className="space-y-2 flex-1">
+              <Label htmlFor="doc-type">Document Type</Label>
+              <select
+                id="doc-type"
+                value={fileType}
+                onChange={(e) => setFileType(e.target.value)}
+                className="w-full h-9 px-3 rounded-md border bg-background"
+                data-testid="select-document-type"
               >
-                <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-                  {file.status === "complete" ? (
-                    <CheckCircle className="h-5 w-5 text-green-500" />
-                  ) : (
-                    <FileText className="h-5 w-5 text-primary" />
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium truncate">{file.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {formatFileSize(file.size)}
-                  </p>
-                  {file.status === "uploading" && (
-                    <Progress value={file.progress} className="h-1 mt-2" />
-                  )}
-                </div>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  onClick={() => removeFile(file.id)}
-                  data-testid={`button-remove-file-${file.id}`}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
-    </div>
+                <option value="PDF">PDF</option>
+                <option value="DOC">Document</option>
+                <option value="Policy">Policy</option>
+                <option value="Handbook">Handbook</option>
+                <option value="FAQ">FAQ</option>
+              </select>
+            </div>
+            <Button
+              type="submit"
+              disabled={mutation.isPending}
+              className="mt-7"
+              data-testid="button-save-document"
+            >
+              {mutation.isPending ? "Saving..." : "Save Document"}
+            </Button>
+          </div>
+        </form>
+        <div className="mt-4 p-4 bg-muted rounded-lg">
+          <p className="text-sm text-muted-foreground">
+            <strong>Tip:</strong> Paste the full text content of your documents here. The chatbot will search through this content to answer user questions about school policies, handbooks, and other information.
+          </p>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

@@ -3,6 +3,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import ChatMessage from "./ChatMessage";
 import ChatInput from "./ChatInput";
 import WelcomeScreen from "./WelcomeScreen";
+import { apiRequest } from "@/lib/queryClient";
 
 interface Message {
   id: string;
@@ -33,35 +34,28 @@ export default function ChatWindow() {
     setMessages((prev) => [...prev, userMessage]);
     setIsLoading(true);
 
-    // todo: remove mock functionality - replace with actual API call
-    setTimeout(() => {
+    try {
+      const response = await apiRequest("POST", "/api/chat", { message: content });
+      const data = await response.json();
+      
       const botMessage: Message = {
         id: crypto.randomUUID(),
-        content: getMockResponse(content),
+        content: data.response,
         isBot: true,
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, botMessage]);
+    } catch (error) {
+      const errorMessage: Message = {
+        id: crypto.randomUUID(),
+        content: "Sorry, I encountered an error. Please try again.",
+        isBot: true,
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, errorMessage]);
+    } finally {
       setIsLoading(false);
-    }, 1000);
-  };
-
-  // todo: remove mock functionality
-  const getMockResponse = (query: string): string => {
-    const lowerQuery = query.toLowerCase();
-    if (lowerQuery.includes("announcement")) {
-      return "Here are the latest announcements:\n\n1. School Spirit Week starts next Monday! Dress themes will be announced daily.\n\n2. Parent-Teacher conferences are scheduled for November 15-17.\n\n3. The cafeteria menu has been updated for the winter season.";
     }
-    if (lowerQuery.includes("event")) {
-      return "Upcoming events this month:\n\n- Nov 8: Science Fair (Gymnasium, 9 AM - 3 PM)\n- Nov 12: Basketball Game vs. Lincoln High (4 PM)\n- Nov 15-17: Parent-Teacher Conferences\n- Nov 22: Early Dismissal (12 PM)\n- Nov 23-24: Thanksgiving Break";
-    }
-    if (lowerQuery.includes("assignment") || lowerQuery.includes("due")) {
-      return "Assignments due this week:\n\n- Math: Chapter 5 Problems (Due: Wednesday)\n- English: Book Report Draft (Due: Thursday)\n- Science: Lab Report (Due: Friday)\n\nRemember to check your class portal for detailed instructions!";
-    }
-    if (lowerQuery.includes("policy") || lowerQuery.includes("attendance")) {
-      return "Our attendance policy requires students to maintain at least 90% attendance. If you need to report an absence, please contact the front office by 8 AM. Doctor's notes are required for absences longer than 3 consecutive days.";
-    }
-    return "I can help you find information about school announcements, upcoming events, assignment deadlines, and school policies. What would you like to know?";
   };
 
   return (

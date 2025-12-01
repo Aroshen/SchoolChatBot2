@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Plus } from "lucide-react";
@@ -12,6 +13,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { Announcement, Event, Assignment, Document } from "@shared/schema";
 
 type PageType = "announcements" | "events" | "assignments" | "documents";
 
@@ -19,36 +23,18 @@ interface AdminPageProps {
   type: PageType;
 }
 
-// todo: remove mock functionality
-const mockAnnouncements = [
-  { id: 1, title: "Spirit Week Starts Monday", priority: "high", date: "Nov 5, 2024" },
-  { id: 2, title: "Parent-Teacher Conferences", priority: "normal", date: "Nov 3, 2024" },
-  { id: 3, title: "Cafeteria Menu Update", priority: "low", date: "Nov 1, 2024" },
-];
-
-const mockEvents = [
-  { id: 1, title: "Science Fair", date: "Nov 8, 2024", time: "9:00 AM", location: "Gymnasium" },
-  { id: 2, title: "Basketball Game", date: "Nov 12, 2024", time: "4:00 PM", location: "Main Court" },
-  { id: 3, title: "Winter Concert", date: "Dec 15, 2024", time: "7:00 PM", location: "Auditorium" },
-];
-
-const mockAssignments = [
-  { id: 1, title: "Chapter 5 Problems", subject: "Mathematics", dueDate: "Nov 8, 2024", grade: "10" },
-  { id: 2, title: "Book Report Draft", subject: "English", dueDate: "Nov 9, 2024", grade: "11" },
-  { id: 3, title: "Lab Report", subject: "Science", dueDate: "Nov 10, 2024", grade: "10" },
-];
-
-const mockDocuments = [
-  { id: 1, title: "Student Handbook 2024", type: "PDF", uploadedAt: "Oct 15, 2024" },
-  { id: 2, title: "School Calendar", type: "PDF", uploadedAt: "Aug 20, 2024" },
-  { id: 3, title: "Dress Code Policy", type: "DOC", uploadedAt: "Sep 1, 2024" },
-];
-
 const titles: Record<PageType, string> = {
   announcements: "Announcements",
   events: "Events",
   assignments: "Assignments",
   documents: "Documents",
+};
+
+const apiEndpoints: Record<PageType, string> = {
+  announcements: "/api/announcements",
+  events: "/api/events",
+  assignments: "/api/assignments",
+  documents: "/api/documents",
 };
 
 const getPriorityBadge = (priority: string) => {
@@ -64,15 +50,36 @@ const getPriorityBadge = (priority: string) => {
 export default function AdminPage({ type }: AdminPageProps) {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const { toast } = useToast();
+  const endpoint = apiEndpoints[type];
 
-  const handleEdit = (row: Record<string, unknown>) => {
-    console.log("Edit:", row);
-    toast({ title: "Edit", description: `Editing ${row.title}` });
-  };
+  const { data, isLoading } = useQuery<Announcement[] | Event[] | Assignment[] | Document[]>({
+    queryKey: [endpoint],
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await apiRequest("DELETE", `${endpoint}/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [endpoint] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
+      toast({ title: "Deleted", description: "Item has been deleted successfully" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to delete item", variant: "destructive" });
+    },
+  });
 
   const handleDelete = (row: Record<string, unknown>) => {
-    console.log("Delete:", row);
-    toast({ title: "Deleted", description: `${row.title} has been deleted` });
+    if (confirm("Are you sure you want to delete this item?")) {
+      deleteMutation.mutate(row.id as string);
+    }
+  };
+
+  const handleSuccess = () => {
+    setIsDialogOpen(false);
+    queryClient.invalidateQueries({ queryKey: [endpoint] });
+    queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
   };
 
   const getTableConfig = () => {
@@ -82,38 +89,34 @@ export default function AdminPage({ type }: AdminPageProps) {
           columns: [
             { key: "title", label: "Title" },
             { key: "priority", label: "Priority", render: (val: unknown) => getPriorityBadge(String(val)) },
-            { key: "date", label: "Date" },
+            { key: "createdAt", label: "Date", render: (val: unknown) => new Date(val as string).toLocaleDateString() },
           ],
-          data: mockAnnouncements,
         };
       case "events":
         return {
           columns: [
             { key: "title", label: "Title" },
-            { key: "date", label: "Date" },
+            { key: "date", label: "Date", render: (val: unknown) => new Date(val as string).toLocaleDateString() },
             { key: "time", label: "Time" },
             { key: "location", label: "Location" },
           ],
-          data: mockEvents,
         };
       case "assignments":
         return {
           columns: [
             { key: "title", label: "Title" },
             { key: "subject", label: "Subject" },
-            { key: "dueDate", label: "Due Date" },
+            { key: "dueDate", label: "Due Date", render: (val: unknown) => new Date(val as string).toLocaleDateString() },
             { key: "grade", label: "Grade", render: (val: unknown) => `Grade ${val}` },
           ],
-          data: mockAssignments,
         };
       case "documents":
         return {
           columns: [
             { key: "title", label: "Title" },
-            { key: "type", label: "Type", render: (val: unknown) => <Badge variant="outline">{String(val)}</Badge> },
-            { key: "uploadedAt", label: "Uploaded" },
+            { key: "fileType", label: "Type", render: (val: unknown) => <Badge variant="outline">{String(val)}</Badge> },
+            { key: "uploadedAt", label: "Uploaded", render: (val: unknown) => new Date(val as string).toLocaleDateString() },
           ],
-          data: mockDocuments,
         };
     }
   };
@@ -129,14 +132,17 @@ export default function AdminPage({ type }: AdminPageProps) {
             <p className="text-muted-foreground">Upload and manage school documents</p>
           </div>
         </div>
-        <DocumentUpload />
-        <DataTable
-          title="Uploaded Documents"
-          columns={tableConfig.columns}
-          data={tableConfig.data as Record<string, unknown>[]}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
-        />
+        <DocumentUpload onSuccess={handleSuccess} />
+        {isLoading ? (
+          <Skeleton className="h-64" />
+        ) : (
+          <DataTable
+            title="Uploaded Documents"
+            columns={tableConfig.columns}
+            data={(data || []) as Record<string, unknown>[]}
+            onDelete={handleDelete}
+          />
+        )}
       </div>
     );
   }
@@ -154,13 +160,16 @@ export default function AdminPage({ type }: AdminPageProps) {
         </Button>
       </div>
 
-      <DataTable
-        title={`All ${titles[type]}`}
-        columns={tableConfig.columns}
-        data={tableConfig.data as Record<string, unknown>[]}
-        onEdit={handleEdit}
-        onDelete={handleDelete}
-      />
+      {isLoading ? (
+        <Skeleton className="h-64" />
+      ) : (
+        <DataTable
+          title={`All ${titles[type]}`}
+          columns={tableConfig.columns}
+          data={(data || []) as Record<string, unknown>[]}
+          onDelete={handleDelete}
+        />
+      )}
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogContent className="max-w-2xl">
@@ -169,7 +178,7 @@ export default function AdminPage({ type }: AdminPageProps) {
           </DialogHeader>
           <DataForm
             type={type.slice(0, -1) as "announcement" | "event" | "assignment"}
-            onSuccess={() => setIsDialogOpen(false)}
+            onSuccess={handleSuccess}
           />
         </DialogContent>
       </Dialog>
